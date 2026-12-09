@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "title": "Jordan Time-of-Use (ToU) Tariff & Grid Emission Factor Reference",
+    "sources": [
+      {
+        "name": "Energy and Minerals Regulatory Commission (EMRC) - ToU Tariff (Phase 2, 2025)",
+        "url": "https://www.emrc.gov.jo/"
+      },
+      {
+        "name": "Jordan Electric Power Company (JEPCO)",
+        "url": "https://www.jepco.com.jo/"
+      },
+      {
+        "name": "Ember Yearly Electricity Data (2024)",
+        "url": "https://ember-energy.org/"
+      },
+      {
+        "name": "IRENA",
+        "url": "https://www.irena.org/"
+      }
+    ],
+    "notes": "الفترات الزمنية ومعامل الانبعاث (0.53 كغم CO2 مكافئ/كيلوواط ساعة) مطابقان للمقترح الفني والمصادر المفتوحة الرسمية؛ تُضاف أسعار الشرائح وحدود الاستطاعة القصوى وفق النشرة الرسمية للفئة المستهدفة."
+  },
+  "currency": "JOD",
+  "grid_emission_factor_kg_co2e_per_kwh": 0.53,
+  "grid_emission_factor_year": 2024,
+  "tou_periods": {
+    "peak": {
+      "label_ar": "الذروة",
+      "windows": ["17:00-23:00"]
+    },
+    "partial_peak": {
+      "label_ar": "الذروة الجزئية",
+      "windows": ["14:00-17:00", "23:00-05:00"]
+    },
+    "off_peak": {
+      "label_ar": "خارج الذروة",
+      "windows": ["05:00-17:00"]
+    }
+  },
+  "max_power_limit_kw": null,
+  "rates_fils_per_kwh_by_period": {
+    "peak": null,
+    "partial_peak": null,
+    "off_peak": null
+  }
+}
