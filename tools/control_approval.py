@@ -16,7 +16,7 @@ ALLOWED_COMMANDS: dict[str, dict] = {
     "schedule_load":     {"targets": None, "value_range": None},   # value = وقت HH:MM
 }
 
-MIN_SAFE_SOC = 20.0  # لا يُسمح بتفريغ البطارية تحت هذا الحد
+MIN_SAFE_SOC = 20.0  #  غير مسموح بتفريغ البطارية تحت هذا الحد
 
 ApprovalHandler = Callable[[dict], bool]
 Executor = Callable[[dict], dict]
