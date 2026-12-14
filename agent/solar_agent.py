@@ -23,6 +23,9 @@ SKIP_IN_CONTEXT = {
     "print_system_state",
     "print_tariff_loads",
     "print_weather_report",
+    "get_weather_for_region",
+    "LoadRequest",
+    "dispatch_energy",
 }
 
 
@@ -47,28 +50,28 @@ def discover_tools() -> dict[str, Callable[..., Any]]:
 
 def _call_tool_safely(fn: Callable[..., Any], region_name: str, hours: int) -> Any:
     sig = inspect.signature(fn)
-    required_params = [
+    params = [
         p
         for p in sig.parameters.values()
-        if p.default is inspect.Parameter.empty
-        and p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     ]
+    required_params = [p for p in params if p.default is inspect.Parameter.empty]
 
     if not required_params:
         return fn()
 
     if len(required_params) == 1:
         param_name = required_params[0].name.lower()
-        if "region" in param_name or "city" in param_name:
-            return fn(region_name)
-        if "hour" in param_name or "horizon" in param_name:
-            return fn(hours)
+        if any(k in param_name for k in ("region", "city", "location")):
+            return fn(str(region_name))
+        if any(k in param_name for k in ("hour", "horizon")):
+            return fn(int(hours))
         try:
-            return fn(region_name)
+            return fn(str(region_name))
         except Exception:
-            return fn(hours)
+            return fn(int(hours))
 
-    raise ValueError(f"Tool requires multiple inputs ({[p.name for p in required_params]})")
+    raise ValueError(f"Unsupported multi-arg signature for {fn.__name__}: {[p.name for p in required_params]}")
 
 
 def _build_pv_steps_from_weather(weather_ctx: Any, steps_per_day: int = 96, dt_h: float = 0.25) -> list[float]:
@@ -139,26 +142,29 @@ def gather_context(region_name: str, hours: int, available_tools: dict[str, Call
         "region_name": region_name,
         "hours": hours,
         "available_tools": list(available_tools.keys()),
+        "invoked_tools": [],
+        "tool_errors": {},
     }
 
     for tool_name, fn in available_tools.items():
-        if (
-            "simulate" in tool_name
-            or "fetch" in tool_name
-            or tool_name == "schedule_loads"
-            or tool_name in SKIP_IN_CONTEXT
-        ):
+        if tool_name == "schedule_loads" or tool_name in SKIP_IN_CONTEXT:
             continue
         try:
-            context[tool_name] = _call_tool_safely(fn, region_name=region_name, hours=hours)
+            res = _call_tool_safely(fn, region_name=region_name, hours=hours)
+            context[tool_name] = res
+            context["invoked_tools"].append(tool_name)
         except Exception as exc:
-            context[tool_name] = f"Skipped {tool_name}: {exc}"
+            context["tool_errors"][tool_name] = str(exc)
+
+    weather_ctx = context.get("fetch_weather")
+    if not isinstance(weather_ctx, dict):
+        weather_ctx = context.get("read_weather")
+    context["active_weather"] = weather_ctx
 
     schedule_fn = available_tools.get("schedule_loads")
     build_req_fn = available_tools.get("build_requests")
     to_cmd_fn = available_tools.get("to_control_commands")
     tariff_ctx = context.get("read_tariff_loads")
-    weather_ctx = context.get("read_weather")
     sys_ctx = context.get("read_system_state")
 
     if callable(schedule_fn) and callable(build_req_fn) and isinstance(tariff_ctx, dict):
@@ -170,16 +176,18 @@ def gather_context(region_name: str, hours: int, available_tools: dict[str, Call
             base_load = float(sys_ctx.get("total_load_kw", 6.5)) if isinstance(sys_ctx, dict) else 6.5
             sched_res = schedule_fn(reqs, pv_steps, tariff_hourly, base_load_kw=base_load)
             context["load_schedule"] = sched_res
+            context["invoked_tools"].append("schedule_loads")
             if callable(to_cmd_fn):
                 context["proposed_load_commands"] = to_cmd_fn(sched_res)
+                context["invoked_tools"].append("to_control_commands")
         except Exception as exc:
-            context["load_schedule"] = f"Skipped load schedule: {exc}"
+            context["tool_errors"]["schedule_loads"] = str(exc)
 
     return context
 
 
 def _compact_context_for_prompt(context: dict[str, Any]) -> dict[str, Any]:
-    weather = context.get("read_weather")
+    weather = context.get("active_weather") or context.get("read_weather")
     compact_weather: Any = weather
     if isinstance(weather, dict):
         forecast = weather.get("forecast") or []
@@ -191,6 +199,8 @@ def _compact_context_for_prompt(context: dict[str, Any]) -> dict[str, Any]:
     return {
         "region_name": context.get("region_name"),
         "hours": context.get("hours"),
+        "invoked_tools": context.get("invoked_tools"),
+        "tool_errors": context.get("tool_errors"),
         "weather": compact_weather,
         "system_state": context.get("read_system_state"),
         "inverter_state": context.get("read_inverter_state"),
@@ -215,7 +225,9 @@ def _call_gemini(
                 contents=prompt,
                 config=types.GenerateContentConfig(temperature=temperature),
             )
-            return response.text or "No plan text returned."
+            if response.text and response.text.strip():
+                return response.text.strip()
+            raise RuntimeError("Gemini returned an empty response.")
         except errors.ServerError as exc:
             last_error = exc
             if exc.code == 503 and attempt < max_retries - 1:
@@ -235,7 +247,7 @@ def _call_gemini(
 
     if last_error:
         raise last_error
-    return "No plan text returned."
+    raise RuntimeError("Failed to get a response from Gemini.")
 
 
 def generate_plan(
@@ -254,11 +266,28 @@ Tool data:
 {json.dumps(compact_ctx, ensure_ascii=False, separators=(",", ":"), default=str)}
 
 Write a clear, concise, and practical plan in plain English (no markdown tables) covering:
-1. Current weather/solar status, battery SOC, inverter status/mode, and active/deferrable loads.
+1. Current weather/solar status (explicitly reflecting the weather tools output), battery SOC, inverter status/mode, and active/deferrable loads.
 2. Hour-by-hour actions and load schedule for battery charging/discharging, grid import, and deferrable loads.
-3. Safety and cost-saving recommendations.
+3. Safety and cost-saving recommendations, plus any tool errors if present.
 """
     return _call_gemini(client=client, prompt=prompt, model=model, temperature=0.3)
+
+
+def plan_for_ui(goal: str, region_name: str = "amman", hours: int = 12, model: str = DEFAULT_MODEL) -> dict[str, Any]:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError(f"GEMINI_API_KEY was not found in {PROJECT_ROOT / '.env'}")
+
+    client = genai.Client(api_key=api_key)
+    available_tools = discover_tools()
+    context = gather_context(region_name=region_name, hours=hours, available_tools=available_tools)
+    plan_text = generate_plan(client=client, goal=goal, context=context, model=model)
+    return {
+        "plan": plan_text,
+        "invoked_tools": context.get("invoked_tools", []),
+        "tool_errors": context.get("tool_errors", {}),
+        "context": context,
+    }
 
 
 def edit_plan_interactive(current_plan: str) -> str:
@@ -283,22 +312,19 @@ def execute_approved_plan(
     approval_handler = available_tools.get("cli_approval_handler")
 
     if callable(control_tool_cls) and isinstance(proposed_cmds, list) and proposed_cmds:
-        try:
-            audit_path = PROJECT_ROOT / "data" / "control_audit.jsonl"
-            ctrl = control_tool_cls(
-                approval_handler=approval_handler if callable(approval_handler) else None,
-                audit_log=audit_path,
+        audit_path = PROJECT_ROOT / "data" / "control_audit.jsonl"
+        ctrl = control_tool_cls(
+            approval_handler=approval_handler if callable(approval_handler) else None,
+            audit_log=audit_path,
+        )
+        for cmd in proposed_cmds:
+            out = ctrl.execute_control_command(
+                command=cmd.get("command", "schedule_load"),
+                target=cmd.get("target", "load"),
+                value=cmd.get("value"),
+                reason=cmd.get("reason", "Scheduled via solar agent"),
             )
-            for cmd in proposed_cmds:
-                out = ctrl.execute_control_command(
-                    command=cmd.get("command", "schedule_load"),
-                    target=cmd.get("target", "load"),
-                    value=cmd.get("value"),
-                    reason=cmd.get("reason", "Scheduled via solar agent"),
-                )
-                executed_commands.append(out)
-        except Exception as exc:
-            executed_commands.append({"status": "error", "message": str(exc)})
+            executed_commands.append(out)
 
     summary_prompt = f"""The user approved the following plan:
 {approved_plan}
