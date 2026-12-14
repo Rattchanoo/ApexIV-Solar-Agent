@@ -16,7 +16,7 @@ ALLOWED_COMMANDS: dict[str, dict] = {
     "schedule_load":     {"targets": None, "value_range": None},   # value = وقت HH:MM
 }
 
-MIN_SAFE_SOC = 20.0  #  غير مسموح بتفريغ البطارية تحت هذا الحد
+MIN_SAFE_SOC = 30.0  # Keep this aligned with the simulation battery reserve.
 
 ApprovalHandler = Callable[[dict], bool]
 Executor = Callable[[dict], dict]
@@ -99,10 +99,17 @@ class ControlTool:
         audit_log: str | Path = "control_audit.jsonl",
     ):
         self._approval_handler = approval_handler
+        if executor is None:
+            try:
+                from tools.simulation_executor import SimulationExecutor
+            except ImportError:
+                from simulation_executor import SimulationExecutor
+            executor = SimulationExecutor().execute
         self._executor = executor
         self._audit_log = Path(audit_log)
 
     def _log(self, record: dict) -> None:
+        self._audit_log.parent.mkdir(parents=True, exist_ok=True)
         with self._audit_log.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -139,11 +146,32 @@ class ControlTool:
             self._log(result)
             return result
 
-        # 3) التنفيذ عبر المحاكي
-        exec_output = self._executor(proposal) if self._executor else {"note": "لا executor — تنفيذ وهمي"}
-        result = {"status": "executed", "approved": True, "executed": True,
-                  "proposal": proposal, "execution": exec_output,
-                  "message": f"تم تنفيذ ({command}) على ({target}) بعد الموافقة البشرية."}
+        # 3) Execute through the configured simulator or hardware adapter.
+        try:
+            if self._executor is None:
+                raise RuntimeError("No execution adapter is configured.")
+            exec_output = self._executor(dict(proposal))
+            if not isinstance(exec_output, dict) or exec_output.get("executed") is not True:
+                raise RuntimeError("Executor did not confirm that the command was applied.")
+        except Exception as exc:
+            result = {
+                "status": "execution_failed",
+                "approved": True,
+                "executed": False,
+                "proposal": proposal,
+                "message": f"Execution failed: {exc}",
+            }
+            self._log(result)
+            return result
+
+        result = {
+            "status": "executed",
+            "approved": True,
+            "executed": True,
+            "proposal": proposal,
+            "execution": exec_output,
+            "message": f"Command ({command}) was applied to ({target}) after human approval.",
+        }
         self._log(result)
         return result
 

@@ -1,3 +1,6 @@
 .env
 __pycache__/
 *.pyc
+# Runtime simulation state
+data/simulation_runtime_state.json
+backups/
