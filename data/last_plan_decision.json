@@ -1,40 +1,20 @@
 {
-  "goal": "Optimize solar energy usage, battery charging, and load costs over the next 12 hours.",
+  "goal": "Optimize solar energy usage, battery charging, and load costs over the next 12 hours. | Scenario: Peak Tariff Cost Minimization (تقليل السحب من الشبكة خلال ساعات الذروة مع حماية الأحمال الحرجة.)",
   "decision": "approved",
-  "plan": "**ApexIV Solar Agent 12-Hour Operational Plan (Amman)**\n\n**1. System Status & Current Conditions**\n* **Weather & Solar:** Clear night transitioning to early morning, with temperatures between 4.4°C and 9.9°C. Solar radiation remains at 0 W/m² until 08:00, after which it rises gradually, reaching 492 W/m² (Good) by 11:00.\n* **Battery:** State of Charge (SOC) is currently at 30.0%, operating in an idle state.\n* **Inverter:** Online and operating in grid pass-through mode, with an AC output load of 8.5 kW entirely supported by grid import (8.5 kW).\n* **Loads:** Active critical loads include cold storage cooling (6.5 kW) and facility lighting (2.0 kW). Deferrable loads include the irrigation pump (8.0 kW, high flexibility) and facility lighting (2.0 kW, medium flexibility).\n\n**2. Hour-by-Hour Action Plan & Schedule**\n* **00:00 – 07:00 (Night/Early Morning):** Maintain grid pass-through to power the 8.5 kW critical load (cold storage and lighting). Keep the battery idle at 30% SOC to preserve capacity, as there is no solar generation during these hours.\n* **08:00 – 08:59 (Sunrise):** Solar radiation begins (15 W/m²). Continue grid supply for the baseline load.\n* **09:00 – 09:59 (Ramping Solar):** Solar generation increases (155 W/m², Moderate). Begin utilizing available solar power to offset facility loads and prepare the system.\n* **10:00 – 10:59 (High Solar):** Solar radiation reaches 340 W/m² (Good). Maximize direct solar self-consumption to supply active loads and reduce grid import.\n* **11:00 – 11:59 (Peak Horizon Window):** Solar conditions are optimal (492 W/m²). \n  * **Load Scheduling:** Execute the scheduled start for the **irrigation_pump** (8 kW) at 11:00 (running through 15:00), leveraging an expected 47.5% solar share to minimize grid costs. Continue meeting baseline loads with a mix of solar and grid import.\n\n**3. Safety & Cost-Saving Recommendations**\n* **Battery Protection:** Keep the battery idle during low-cost or non-solar night hours, holding the 30% reserve safely until optimal charging conditions or emergency backup needs arise.\n* **Deferrable Load Management:** Ensure high-power deferrable assets like the irrigation pump strictly adhere to the 11:00 window to maximize daytime solar utilization and lower overall grid electricity costs.\n* **Grid Monitoring:** Keep a close watch on tariff rates once updated by the utility provider, and adjust battery dispatch thresholds to capture potential peak shaving savings.",
-  "output": "### Final Confirmation & Execution Summary\n\nAll proposed actions have been successfully reviewed and executed according to the approved 12-hour operational plan for Amman:\n\n1. **Irrigation Pump (`irrigation_pump`)**: \n   * **Scheduled Time:** 11:00\n   * **Status:** Successfully executed. Designed to leverage an optimal 47% solar generation share to minimize grid electricity costs.\n\n2. **Facility Lighting (`facility_lighting`)**: \n   * **Scheduled Time:** 18:00\n   * **Status:** Successfully executed. Scheduled for optimal grid cost efficiency during evening operation.\n\n3. **System Status & Safety**: \n   * Nighttime baseline loads (8.5 kW) remain supported via grid pass-through.\n   * Battery storage is maintained at a safe 30% SOC reserve (idle) until favorable solar charging conditions occur. \n\nThe system is now operating fully in line with the approved schedule.",
+  "plan": "### ApexIV Solar Agent Energy Plan (Amman, 12-Hour Horizon)\n\n#### 1. Current System & Weather Status\n- **Weather & Solar Forecast:** Over the 12-hour horizon (00:00 to 11:00), temperatures range from 4.4°C to 9.9°C with low cloud cover early on. Solar radiation begins at 0.0 W/m² during nighttime and early morning hours, rising gradually to 15.0 W/m² at 08:00 (Low conditions), 155.0 W/m² at 09:00 (Moderate), and reaching 340.0–492.0 W/m² (Good conditions) by 10:00–11:00 AM.\n- **System State:** Current PV generation is 0.0 kW, total load is 8.5 kW, battery SOC is at 30.0% (idle), and grid import is currently 8.5 kW to cover loads. Active loads include critical `cold_storage_cooling` and `facility_lighting`.\n- **Inverter Status:** Online in `grid_pass_through` mode, supporting an AC output load of 8.5 kW with 0.0 kW PV input and no active battery charging/discharging.\n- **Tariff Context:** Currently under a `partial_peak` tariff period (23:45), with specific electricity rates currently unavailable. \n\n#### 2. Hour-by-Hour Actions & Load Schedule\n- **00:00 – 07:00 (Night / Low Solar):** \n  - Maintain battery SOC at the 30.0% safety threshold to protect against deep discharge. Avoid discharging the battery given the lack of solar generation.\n  - Rely on grid pass-through for baseline critical loads (`cold_storage_cooling` at 6.5 kW).\n- **08:00 – 09:00 (Early Morning Ramp-up):**\n  - Solar radiation increases slightly (15 to 155 W/m²). Keep the battery idle or charging slowly if minor PV becomes available, while maintaining critical cooling operations.\n- **10:00 – 11:00 (Good Solar Generation Window):**\n  - PV generation increases as solar radiation peaks up to 492 W/m² at 11:00. Utilize incoming solar power directly to offset loads and support flexible operations.\n- **Scheduled Deferrable Loads:**\n  - **Irrigation Pump (8.0 kW):** Scheduled to run from **11:00 to 15:00** (Energy: 32.0 kWh, estimated 47.5% PV share, est. grid cost: 2.016 JOD) to leverage daytime solar production.\n  - **Facility Lighting (2.0 kW):** Scheduled to run from **18:00 to 23:00** (Energy: 10.0 kWh, estimated 100% PV/solar-backed profile, 0.0 JOD est. grid cost).\n\n#### 3. Safety, Cost-Saving Recommendations & Tool Status\n- **Battery Protection:** The battery is currently at 30.0% SOC. To preserve battery health, refrain from discharging below this safety threshold until solar generation is robust enough to replenish energy.\n- **Peak Cost Minimization:** Shift high-energy deferrable tasks (such as the irrigation pump) to high-solar windows (starting at 11:00) to maximize self-consumption and reduce grid reliance during peak pricing.\n- **Tool Validation Notes:** Several tool errors were logged (e.g., missing signatures or un-subscriptable parameters in simulation and control commands). Execution fallback rules have been applied to ensure system safety and load prioritization based on available state data.",
+  "output": "تم اعتماد الخطة من قِبل المستخدم وتسجيل القرار.",
   "executed_commands": [
     {
-      "status": "executed",
-      "approved": true,
-      "executed": true,
-      "proposal": {
-        "timestamp": "2026-12-12T14:27:12",
-        "command": "schedule_load",
-        "target": "irrigation_pump",
-        "value": "11:00",
-        "reason": "أقل كلفة شبكة متوقعة ضمن النافذة؛ 47% من الطاقة شمسية"
-      },
-      "execution": {
-        "note": "لا executor — تنفيذ وهمي"
-      },
-      "message": "تم تنفيذ (schedule_load) على (irrigation_pump) بعد الموافقة البشرية."
+      "command": "schedule_load",
+      "target": "irrigation_pump",
+      "value": "11:00",
+      "reason": "أقل كلفة شبكة متوقعة ضمن النافذة؛ 47% من الطاقة شمسية"
     },
     {
-      "status": "executed",
-      "approved": true,
-      "executed": true,
-      "proposal": {
-        "timestamp": "2026-12-12T14:28:08",
-        "command": "schedule_load",
-        "target": "facility_lighting",
-        "value": "18:00",
-        "reason": "أقل كلفة شبكة متوقعة ضمن النافذة؛ 100% من الطاقة شمسية"
-      },
-      "execution": {
-        "note": "لا executor — تنفيذ وهمي"
-      },
-      "message": "تم تنفيذ (schedule_load) على (facility_lighting) بعد الموافقة البشرية."
+      "command": "schedule_load",
+      "target": "facility_lighting",
+      "value": "18:00",
+      "reason": "أقل كلفة شبكة متوقعة ضمن النافذة؛ 100% من الطاقة شمسية"
     }
   ]
 }

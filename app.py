@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +37,13 @@ ALABASTER = "#F4F2EE"
 st.markdown(
     f"""
     <style>
+        header[data-testid="stHeader"],
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"] {{
+            background-color: {NAVY} !important;
+            color: {ALABASTER} !important;
+        }}
         .stApp {{
             background-color: {ALABASTER};
             color: {NAVY};
@@ -90,10 +98,39 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+REGIONS: dict[str, str] = {
+    "Amman (عمّان)": "amman",
+    "Irbid (إربد)": "irbid",
+    "Zarqa (الزرقاء)": "zarqa",
+    "Aqaba (العقبة)": "aqaba",
+    "Mafraq (المفرق)": "mafraq",
+    "Karak (الكرك)": "karak",
+    "Ma'an (معان)": "maan",
+    "Tafilah (الطفيلة)": "tafilah",
+    "Madaba (مادبا)": "madaba",
+    "Jerash (جرش)": "jerash",
+    "Ajloun (عجلون)": "ajloun",
+    "Balqa (البلقاء)": "balqa",
+}
+
 SCENARIOS: dict[str, str] = {
     "Balanced Solar & Tariff Optimization": "موازنة التوليد الشمسي وحماية البطارية وكلفة الشبكة وجدولة الأحمال.",
     "Peak Tariff Cost Minimization": "تقليل السحب من الشبكة خلال ساعات الذروة مع حماية الأحمال الحرجة.",
     "Battery Reserve & Solar Priority": "إعطاء الأولوية للطاقة الشمسية والحفاظ على شحن البطارية.",
+}
+
+ENERGY_KEYWORDS = {
+    "solar", "pv", "sun", "irradiance", "weather", "cloud", "rain",
+    "temperature", "daylight", "night", "battery", "soc", "charge",
+    "charging", "discharge", "discharging", "inverter", "backup",
+    "load", "loads", "schedule", "shift", "pump", "cooling",
+    "cold_storage", "lighting", "appliance", "kw", "kwh", "wh",
+    "tariff", "rate", "cost", "price", "grid", "import", "export",
+    "peak", "off-peak", "energy", "power", "شمسي", "شمس",
+    "طاقة شمسية", "طقس", "غائم", "حرارة", "بطارية", "شحن",
+    "تفريغ", "انفرتر", "عاكس", "أحمال", "حمل", "جدولة", "مضخة",
+    "تبريد", "إضاءة", "ترحيل", "تعرفة", "كهرباء", "شبكة", "تكلفة",
+    "سعر", "ذروة", "طاقة",
 }
 
 DEFAULT_GOAL = "Optimize solar energy usage, battery charging, and load costs over the next 12 hours."
@@ -112,6 +149,14 @@ if "decision_output" not in st.session_state:
     st.session_state.decision_output = ""
 if "status_msg" not in st.session_state:
     st.session_state.status_msg = ""
+
+
+def _contains_energy_keywords(text: str) -> bool:
+    normalized = re.sub(r"[^\w\s\u0600-\u06FF%-]", " ", text.lower())
+    tokens = set(normalized.split())
+    if tokens & ENERGY_KEYWORDS:
+        return True
+    return any(kw in normalized for kw in ENERGY_KEYWORDS)
 
 
 def _append_control_audit(decision: str, goal: str, plan_text: str, proposed_cmds: list[dict[str, Any]]) -> None:
@@ -164,15 +209,36 @@ def _persist_decision(decision: str, output_text: str, executed_cmds: list[dict[
 
 
 st.title("ApexIV Solar Agent")
-st.write("أهلاً بكِ! هنا يمكنكِ تشغيل الوكيل ومراجعة الخطة والموافقة عليها قبل التنفيذ.")
+st.write("أهلاً بك! هنا يمكنك تشغيل الوكيل ومراجعة الخطة والموافقة عليها قبل التنفيذ.")
 
 with st.sidebar:
     st.subheader("إعدادات التشغيل")
-    region_name = st.text_input("المنطقة", value="amman", key="cfg_region")
+    selected_region_label = st.selectbox("المنطقة / المحافظة", options=list(REGIONS.keys()), key="cfg_region")
+    region_name = REGIONS[selected_region_label]
     hours = st.slider("أفق التوقع (ساعات)", min_value=6, max_value=24, value=12, step=1, key="cfg_hours")
-    selected_scenario = st.selectbox("السيناريو", options=list(SCENARIOS.keys()), key="cfg_scenario")
+    scenario_mode = st.radio(
+        "نوع السيناريو",
+        options=["سيناريو جاهز", "سيناريو مخصص"],
+        horizontal=True,
+        key="cfg_scenario_mode",
+    )
+
+    custom_scenario_text = ""
+    selected_scenario = list(SCENARIOS.keys())[0]
     scenario_desc = SCENARIOS[selected_scenario]
-    st.write(scenario_desc)
+
+    if scenario_mode == "سيناريو جاهز":
+        selected_scenario = st.selectbox("السيناريو", options=list(SCENARIOS.keys()), key="cfg_scenario")
+        scenario_desc = SCENARIOS[selected_scenario]
+        st.write(scenario_desc)
+    else:
+        custom_scenario_text = st.text_area(
+            "اكتب وصف الحالة أو السيناريو المطلوب للوكيل",
+            placeholder="مثال: البطارية 15%، الجو غائم جزئياً، مضخة الري 8 كيلو واط، وبدنا أقل تكلفة من الشبكة خلال 12 ساعة...",
+            height=110,
+            key="cfg_custom_scenario",
+        )
+
     goal_input = st.text_area("الهدف التشغيلي", value=DEFAULT_GOAL, height=90, key="cfg_goal")
 
 col_gen, col_clear = st.columns([2, 1])
@@ -193,7 +259,32 @@ with col_clear:
 if generate_clicked:
     st.session_state.decision_status = None
     st.session_state.decision_output = ""
-    combined_goal = f"{goal_input.strip() or DEFAULT_GOAL} | Scenario: {selected_scenario} ({scenario_desc})"
+
+    if scenario_mode == "سيناريو مخصص":
+        if not custom_scenario_text.strip():
+            st.warning("يرجى إدخال وصف السيناريو المخصص قبل تشغيل الوكيل.")
+            st.stop()
+        has_energy_terms = _contains_energy_keywords(custom_scenario_text)
+        if not has_energy_terms:
+            st.session_state.plan_text = ""
+            st.session_state.invoked_tools = []
+            st.session_state.tool_errors = {}
+            st.session_state.agent_context = {}
+            st.session_state.decision_status = None
+            st.session_state.decision_output = ""
+            st.session_state.status_msg = (
+                "المدخل المخصص لا يتعلق بالطاقة الشمسية أو البطاريات أو الأحمال أو التعرفة؛ "
+                "يرجى إدخال شروط نظام طاقة صالحة."
+            )
+            st.rerun()
+        combined_goal = (
+            f"{goal_input.strip() or DEFAULT_GOAL} | "
+            f"Custom User Scenario (case-insensitive, may include extra words): {custom_scenario_text.strip()} | "
+            f"Keyword Pre-Check Match: {has_energy_terms}"
+        )
+    else:
+        combined_goal = f"{goal_input.strip() or DEFAULT_GOAL} | Scenario: {selected_scenario} ({scenario_desc})"
+
     st.session_state.active_goal = combined_goal
 
     if solar_agent is not None and hasattr(solar_agent, "plan_for_ui"):
@@ -201,7 +292,7 @@ if generate_clicked:
             with st.spinner("جاري تشغيل الوكيل وقراءة البيانات وتوليد الخطة..."):
                 result = solar_agent.plan_for_ui(
                     goal=combined_goal,
-                    region_name=(region_name.strip() or "amman"),
+                    region_name=region_name,
                     hours=int(hours),
                 )
             st.session_state.plan_text = result.get("plan", "")
@@ -240,7 +331,7 @@ if st.session_state.plan_text:
 
     st.markdown('<div class="hitl-box">', unsafe_allow_html=True)
     st.subheader("نقطة المراقبة والموافقة البشرية (HITL)")
-    st.write("راجعي الخطة والأوامر المقترحة ثم اختاري اعتماد الخطة أو رفضها لتوثيق القرار.")
+    st.write("راجع الخطة والأوامر المقترحة ثم اختر اعتماد الخطة أو رفضها لتوثيق القرار.")
 
     proposed_cmds = st.session_state.agent_context.get("proposed_load_commands") or []
     if proposed_cmds:

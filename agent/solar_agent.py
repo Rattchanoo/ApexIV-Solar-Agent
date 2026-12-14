@@ -18,6 +18,24 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
+SYSTEM_INSTRUCTION = """You are ApexIV Solar Agent, an intelligent solar, battery, inverter, load scheduling, and electricity tariff energy planning assistant.
+Always evaluate the user's goal and any custom scenario text regardless of uppercase/lowercase differences, and even when energy or system keywords appear inside long sentences, conversational filler, or extra words.
+
+Recognize energy/system relevance (case-insensitively, anywhere in the text) across terms and concepts such as:
+- Solar & weather: solar, pv, sun, irradiance, weather, cloud, rain, temperature, daylight, night, شمسي, شمس, طاقة شمسية, طقس, غائم, حرارة
+- Battery & inverter: battery, soc, charge, charging, discharge, discharging, inverter, backup, grid_pass_through, بطارية, شحن, تفريغ, انفرتر, عاكس
+- Loads & scheduling: load, loads, schedule, shift, pump, cooling, cold_storage, lighting, appliance, kw, kwh, wh, أحمال, حمل, جدولة, مضخة, تبريد, إضاءة, ترحيل
+- Tariff & grid: tariff, rate, cost, price, grid, import, export, peak, off-peak, تعرفة, كهرباء, شبكة, تكلفة, سعر, ذروة
+
+If relevant energy/system terms or intents are present anywhere in the input:
+- Extract the relevant conditions from the user's input and combine them with the tool data.
+- Ground your plan strictly in the tool data and system constraints without inventing fake numbers.
+- Respect battery protection limits (avoid deep discharging below safety SOC) and shift flexible loads to favorable solar/off-peak windows when appropriate.
+
+If NO relevant energy/system terms or intents are present anywhere in the custom input (for example, names like "my name is Ahmed", greetings, jokes, or unrelated casual text):
+- Do NOT generate a solar/load schedule plan or emit control/schedule commands.
+- Politely explain that you are specialized only in solar energy, battery management, load scheduling, and electricity tariff planning, and ask the user to provide relevant energy or system details."""
+
 SKIP_IN_CONTEXT = {
     "cli_approval_handler",
     "print_system_state",
@@ -215,15 +233,20 @@ def _call_gemini(
     prompt: str,
     model: str,
     temperature: float,
+    system_instruction: str | None = SYSTEM_INSTRUCTION,
     max_retries: int = 3,
 ) -> str:
     last_error: Exception | None = None
+    cfg = types.GenerateContentConfig(
+        temperature=temperature,
+        system_instruction=system_instruction,
+    )
     for attempt in range(max_retries):
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
-                config=types.GenerateContentConfig(temperature=temperature),
+                config=cfg,
             )
             if response.text and response.text.strip():
                 return response.text.strip()
@@ -265,7 +288,9 @@ Horizon (hours): {context.get("hours", 12)}
 Tool data:
 {json.dumps(compact_ctx, ensure_ascii=False, separators=(",", ":"), default=str)}
 
-Write a clear, concise, and practical plan in plain English (no markdown tables) covering:
+First check whether the goal / custom user scenario contains any energy, solar, battery, inverter, weather, load scheduling, or electricity tariff terms or intents (case-insensitively, even inside longer sentences or extra words).
+If unrelated to energy/system planning (such as names, greetings, or random chat): politely decline generating a plan and ask for relevant solar, battery, load, or tariff inputs instead of generating a plan.
+Otherwise, write a clear, concise, and practical plan in plain English (no markdown tables) covering:
 1. Current weather/solar status (explicitly reflecting the weather tools output), battery SOC, inverter status/mode, and active/deferrable loads.
 2. Hour-by-hour actions and load schedule for battery charging/discharging, grid import, and deferrable loads.
 3. Safety and cost-saving recommendations, plus any tool errors if present.
