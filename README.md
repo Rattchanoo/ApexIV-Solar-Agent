@@ -1,11 +1,27 @@
-# ApexIV-Solar-Agent
+# ☀️ Apexiv Solar Agent — Solar Energy Optimization & Management Agent
 
-## بيان مصدر البيانات (Data Sources Statement)
+> **Submitted for RoboCraft V2.0.0 — Phase Two (Working Prototype / MVP)**  
+> **Organized by:** IEEE RAS Student Branch – Faculty of Information Technology, Jadara University (part of Innovate Jadara Conference 2026)
 
-يوضّح الجدول التالي مصادر البيانات المستخدمة في المشروع، وتصنيفها، وملفاتها، مع التأكيد على خلوّها التام من أي بيانات شخصية:
+---
 
-| البيانات | التصنيف | المصدر / الملفات | التفاصيل والخصوصية |
-| :--- | :--- | :--- | :--- |
-| الطقس والإشعاع الشمسي | بيانات مفتوحة رسمية | Open-Meteo API<br>`tools/fetch_weather.py` | إشعاع شمسي، غيوم، وحرارة للأردن. لا توجد بيانات شخصية. |
-| التعرفة والانبعاثات | بيانات رسمية / مرجعية | EMRC، MEMR، JEPCO، Ember (2024)، IRENA<br>`data/jordan_tou_tariff.json` | فترات ToU ومعامل انبعاث `0.53` كغم CO2 مكافئ/كيلوواط ساعة. لا توجد بيانات شخصية. |
-| الأحمال والبطارية والإنتاج | بيانات محاكاة / مصطنعة | محاكي Python<br>`tools/simulate_loads_battery.py`<br>`data/simulated_30d_15m_loads_battery.json`<br>`data/simulated_30d_15m_loads_battery.csv` | محاكاة 30 يوماً كل 15 دقيقة (2,880 قراءة) للري والتبريد والإضاءة والبطارية (20–30 kW). بيانات مصطنعة بالكامل ولا توجد بيانات شخصية. |
+## 🔗 Quick Links
+* **Live Application:** [Apexiv Solar Agent on Streamlit](https://apexiv-solar-agent-nucadtbkwycbng8rfkf2pa.streamlit.app/)
+* **Prototype Status:** Working MVP featuring autonomous goal decomposition, real external tool invocations, and a Human-in-the-Loop (HITL) approval checkpoint.
+
+---
+
+## 💡 Overview
+**Apexiv Solar Agent** is an autonomous AI agent designed to analyze, manage, and optimize solar energy performance by geographic region. It receives a user goal, breaks it down into actionable steps, invokes real external tools to process regional/energy data and run simulations, and pauses at a **Human-in-the-Loop (HITL)** checkpoint so a human reviewer can inspect and approve proposed actions before execution.
+
+---
+
+## 🏗️ Repository Structure
+
+```text
+├── agent/              # Core agent logic, goal planning, and execution flow
+├── data/               # Datasets used for analysis and simulation (open / synthetic data compliant with competition rules)
+├── tools/              # Real external tools for simulation execution, data retrieval, and state updates
+├── app.py              # Interactive Streamlit UI (including region selection, keyword filtering, and HITL controls)
+├── requirements.txt    # Python dependencies required to run the project
+└── README.md           # Setup guide, usage instructions, and test scenarios
